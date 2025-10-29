@@ -2,7 +2,7 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
 import { SearchProvider } from './contexts/SearchContext';
-import { CartProvider } from './contexts/CartContext'; // 1. IMPORTAMOS O CART PROVIDER
+import { CartProvider } from './contexts/CartContext';
 import Header from './components/Header';
 import Home from './pages/Home';
 import Login from './pages/Login';
@@ -14,6 +14,7 @@ import MyOrders from './pages/MyOrders';
 import OrderDetailPage from './pages/OrderDetailPage';
 import ProducerProfilePage from './pages/ProducerProfilePage';
 import ConsumerPanel from './pages/ConsumerPanel';
+import CartPage from './pages/CartPage'; // 1. IMPORTAMOS A PÁGINA DA SACOLA
 
 import './styles/App.css';
 
@@ -21,7 +22,6 @@ function App() {
   return (
     <AuthProvider>
       <SearchProvider>
-        {/* 2. ENVOLVEMOS O APP COM O CART PROVIDER */}
         <CartProvider>
           <Router>
             <Header />
@@ -38,6 +38,7 @@ function App() {
                 <Route element={<ProtectedRoute allowedRoles={['consumer']} />}>
                   <Route path="/meu-painel" element={<ConsumerPanel />} />
                   <Route path="/meus-pedidos" element={<MyOrders />} />
+                  <Route path="/sacola" element={<CartPage />} /> {/* 2. NOVA ROTA PARA A SACOLA */}
                 </Route>
 
                 {/* --- ROTAS PROTEGIDAS PARA PRODUTORES --- */}

@@ -30,8 +30,8 @@ function ConsumerPanel() {
       const fetchMyOrders = async () => {
         try {
           setOrdersLoading(true);
-          // MUDANÇA: Buscamos em /purchased/ em vez de /received/
-          const response = await axios.get(`${ORDERS_API_URL}/purchased/${user.id}`);
+          // CORRIGIDO: A rota correta no backend é '/my-orders/'
+          const response = await axios.get(`${ORDERS_API_URL}/my-orders/${user.id}`); // <-- LINHA CORRIGIDA
           setMyOrders(response.data);
         } catch (error) {
           console.error("Erro ao buscar meus pedidos:", error);
@@ -125,17 +125,17 @@ function ConsumerPanel() {
                 <input type="url" className="form-control" placeholder="Cole a URL da imagem aqui" value={avatarUrlInput} onChange={(e) => setAvatarUrlInput(e.target.value)} />
                 <button onClick={handleSaveAvatarUrl} className="btn btn-primary btn-sm">Salvar URL</button>
               </div>
-              )}
+            )}
             <h3 className="profile-name">{user.name}</h3>
             <p className="profile-role">Consumidor</p>
           </div>
           {/* Detalhes do Perfil (dados puxados do login) */}
           <div className="profile-details-exact">
-              <p><strong>Nome:</strong> <span>{user.name}</span></p>
-              <p><strong>E-mail:</strong> <span>{user.email}</span></p>
-              <p><strong>Telefone:</strong> <span>{user.phone || 'Não informado'}</span></p>
-              <p><strong>Endereço:</strong> <span>{user.address || 'Não informado'}</span></p>
-              <p><strong>Cidade:</strong> <span>{user.city || 'Não informada'}</span></p>
+            <p><strong>Nome:</strong> <span>{user.name}</span></p>
+            <p><strong>E-mail:</strong> <span>{user.email}</span></p>
+            <p><strong>Telefone:</strong> <span>{user.phone || 'Não informado'}</span></p>
+            <p><strong>Endereço:</strong> <span>{user.address || 'Não informado'}</span></p>
+            <p><strong>Cidade:</strong> <span>{user.city || 'Não informada'}</span></p>
           </div>
           
           {/* REMOVIDO: Link de Perfil Público */}
@@ -154,8 +154,9 @@ function ConsumerPanel() {
                   <ul className="dashboard-orders-list">
                     {myOrders.slice(0, 3).map(order => (
                       <li key={order._id}>
-                        {/* CORRIGIDO: Link para /pedidos/id */}
+                        {/* ATUALIZADO: Link para /pedidos/id */}
                         <Link to={`/pedidos/${order._id}`}> 
+                          {/* ATUALIZADO: Mostra o nome do Vendedor */}
                           • Pedido de <strong>{order.productDetails?.name || 'Produto'}</strong> com <strong>{order.producerId?.name || 'Vendedor'}</strong> ({order.status})
                         </Link>
                       </li>
@@ -193,19 +194,19 @@ function ConsumerPanel() {
         <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)}>
           <h3>Editar {editField.label}</h3>
           <form onSubmit={handleSaveProfileChange}>
-              <label htmlFor={editField.name}>{editField.label}</label>
-              <input
-                  id={editField.name}
-                  name={editField.name}
-                  className="form-control"
-                  value={editField.value}
-                  onChange={(e) => setEditField({ ...editField, value: e.target.value })}
-                  required
-              />
-              <div className="form-actions" style={{ justifyContent: 'flex-end' }}>
-                  <button type="button" onClick={() => setIsEditModalOpen(false)} className="btn btn-secondary" style={{marginRight: '10px'}}>Cancelar</button>
-                  <button type="submit" className="btn btn-primary">Salvar</button>
-              </div>
+            <label htmlFor={editField.name}>{editField.label}</label>
+            <input
+                id={editField.name}
+                name={editField.name}
+                className="form-control"
+                value={editField.value}
+                onChange={(e) => setEditField({ ...editField, value: e.target.value })}
+                required
+            />
+            <div className="form-actions" style={{ justifyContent: 'flex-end' }}>
+                <button type="button" onClick={() => setIsEditModalOpen(false)} className="btn btn-secondary" style={{marginRight: '1rem'}}>Cancelar</button>
+                <button type="submit" className="btn btn-primary">Salvar</button>
+            </div>
           </form>
         </Modal>
 

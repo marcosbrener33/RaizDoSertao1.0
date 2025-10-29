@@ -1,18 +1,25 @@
 const mongoose = require('mongoose');
 const Schema = mongoose.Schema;
 
+// --- NOVO SCHEMA PARA OS ITENS DENTRO DO PEDIDO ---
+const orderItemSchema = new Schema({
+  productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
+  name: { type: String, required: true },
+  unitPrice: { type: Number, required: true },
+  imageUrl: { type: String },
+  quantity: { type: Number, required: true }
+}, { _id: false }); // _id: false para não criar IDs desnecessários para os sub-itens
+
+// --- SCHEMA PRINCIPAL DO PEDIDO (ATUALIZADO) ---
 const orderSchema = new Schema({
   consumerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   producerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  productId: { type: Schema.Types.ObjectId, ref: 'Product', required: true },
   
-  productDetails: { 
-    name: { type: String, required: true },
-    unitPrice: { type: Number, required: true },
-    imageUrl: { type: String }
-  },
+  // --- SUBSTITUÍDO ---
+  // Removemos: productId, productDetails, quantity
+  // Adicionamos: items (uma lista)
+  items: [orderItemSchema],
   
-  quantity: { type: Number, required: true },
   totalPrice: { type: Number, required: true },
   
   deliveryMethod: {
@@ -29,7 +36,7 @@ const orderSchema = new Schema({
       "Aceito pelo produtor",
       "Em andamento",
       "Finalizado", 
-      "Entregue",   // NOVO STATUS
+      "Entregue",
       "Cancelado"
     ],
     default: "Aguardando confirmação do produtor"

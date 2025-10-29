@@ -1,23 +1,25 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom'; // 1. useNavigate está de volta
+import React, { useState, useEffect, useMemo } from 'react'; // 1. Importar useMemo
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { useAuth } from '../contexts/AuthContext'; // 1. useAuth está de volta
+import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 import FeedbackModal from '../components/FeedbackModal';
 
 // URLs das APIs
 const PRODUCTS_API_URL = 'http://localhost:5000/api/products';
-const ORDERS_API_URL = 'http://localhost:5000/api/orders'; // 1. API de Pedidos está de volta
+const ORDERS_API_URL = 'http://localhost:5000/api/orders';
 const FEEDBACK_API_URL = 'http://localhost:5000/api/feedbacks';
 
-// Componente para exibir estrelas de avaliação
+// Componente para exibir estrelas de avaliação (sem mudanças)
 const StarDisplay = ({ rating }) => {
+  // Garante que rating seja um número
+  const numericRating = Number(rating) || 0; 
   return (
-    <div>
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
       {[1, 2, 3, 4, 5].map((star) => (
         <span
           key={star}
-          style={{ fontSize: '1.2rem', color: star <= rating ? '#ffc107' : '#e4e5e9' }}
+          style={{ fontSize: '1.1rem', color: star <= numericRating ? '#ffc107' : '#e4e5e9', lineHeight: '1' }}
         >
           ★
         </span>
@@ -29,15 +31,18 @@ const StarDisplay = ({ rating }) => {
 
 function ProductPage() {
   const { id } = useParams();
-  const { user, isAuthenticated } = useAuth(); // 2. Pegamos user e isAuthenticated
+  const { user, isAuthenticated } = useAuth();
   const { addToCart } = useCart();
-  const navigate = useNavigate(); // 2. Inicializamos o navigate
+  const navigate = useNavigate();
 
   const [product, setProduct] = useState(null);
   const [feedbacks, setFeedbacks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [quantity, setQuantity] = useState(1);
+  
+  // 2. RE-ADICIONAR ESTADO PARA MÉTODO DE ENTREGA
+  const [deliveryMethod, setDeliveryMethod] = useState('Retirada');
 
   useEffect(() => {
     const fetchProductAndFeedbacks = async () => {
@@ -58,57 +63,56 @@ function ProductPage() {
     fetchProductAndFeedbacks();
   }, [id]);
 
-  // --- FUNÇÃO "ADICIONAR À SACOLA" (Existente) ---
-  const handleAddToCart = () => {
-    if (!product) return;
+  // --- 3. CÁLCULO DA MÉDIA DE AVALIAÇÃO ---
+  // Usamos useMemo para calcular apenas quando os feedbacks mudarem
+  const averageRating = useMemo(() => {
+    if (!feedbacks || feedbacks.length === 0) {
+      return 0;
+    }
+    const sum = feedbacks.reduce((acc, fb) => acc + (Number(fb.rating) || 0), 0);
+    return (sum / feedbacks.length);
+  }, [feedbacks]);
+  // --- FIM DO CÁLCULO ---
 
-    if (user && user.type === 'producer') {
-      return alert("Produtores não podem adicionar itens à sacola.");
-    }
-    if (quantity > product.stock) {
-      return alert("Quantidade solicitada indisponível em estoque.");
-    }
-    
+  const handleAddToCart = () => { /* ... (sem mudanças) ... */ 
+    if (!product) return;
+    if (user && user.type === 'producer') return alert("Produtores não podem adicionar itens à sacola.");
+    if (quantity > product.stock) return alert("Quantidade indisponível em estoque.");
     addToCart(product, quantity);
     alert(`${quantity}x ${product.name} adicionado(s) à sacola!`);
   };
 
-  // --- 3. NOVA FUNÇÃO "COMPRAR AGORA" ---
+  // --- FUNÇÃO "COMPRAR AGORA" (ATUALIZADA PARA USAR deliveryMethod DO ESTADO) ---
   const handleBuyNow = async () => {
-    if (!isAuthenticated) {
-      alert("Você precisa estar logado para comprar.");
-      return navigate('/login');
-    }
-    if (user.type === 'producer') {
-      return alert("Produtores não podem realizar pedidos.");
-    }
-    if (quantity > product.stock) {
-      return alert("Quantidade solicitada indisponível.");
-    }
+    if (!isAuthenticated) return navigate('/login');
+    if (user.type === 'producer') return alert("Produtores não podem realizar pedidos.");
+    if (!product || quantity > product.stock) return alert("Quantidade indisponível.");
 
-    // Hardcodamos 'Retirada' para manter a UI limpa
-    const deliveryMethod = 'Retirada'; 
-    
+    // USA O ESTADO EM VEZ DE HARDCODED
     if (!window.confirm(`Confirmar pedido de ${quantity}x ${product.name} com ${deliveryMethod}?`)) {
        return;
     }
 
     try {
+      const itemsForOrder = [{ productId: product._id, quantity: quantity }];
       const orderData = {
         consumerId: user.id,
-        productId: product._id,
-        quantity: quantity,
-        deliveryMethod: deliveryMethod, // Usamos o valor hardcoded
+        producerId: product.producerId,
+        deliveryMethod: deliveryMethod, // <-- USA O VALOR DO ESTADO
+        items: itemsForOrder
       };
+      
+      if (!orderData.producerId) throw new Error("ID do produtor não encontrado.");
+
       await axios.post(ORDERS_API_URL, orderData);
-      alert("Pedido realizado com sucesso! Você será redirecionado para 'Meus Pedidos'.");
-      navigate('/meus-pedidos'); // Redireciona o usuário
+      alert("Pedido realizado com sucesso! Redirecionando...");
+      navigate('/meus-pedidos');
+
     } catch (err) {
-      alert("Ocorreu um erro ao criar o pedido. Tente novamente.");
-      console.error(err);
+      console.error("Erro Comprar Agora:", err.response?.data?.message || err.message);
+      alert(`Erro ao criar pedido: ${err.response?.data?.message || err.message}`);
     }
   };
-
 
   if (loading) return <div className="main-content card"><h2>Carregando produto...</h2></div>;
   if (error || !product) return <div className="main-content card"><h2>{error || 'Produto não encontrado.'}</h2></div>;
@@ -117,7 +121,6 @@ function ProductPage() {
 
   return (
     <div className="main-content">
-      {/* Layout (Mercado Livre) */}
       <div className="product-page-layout">
         
         {/* Card 1: Imagem */}
@@ -128,6 +131,17 @@ function ProductPage() {
         {/* Card 2: Informações e Ações */}
         <div className="card product-info-actions">
           <h2>{product.name}</h2>
+
+          {/* --- 4. EXIBIÇÃO DA AVALIAÇÃO --- */}
+          {feedbacks.length > 0 && (
+            <div className="product-rating-summary">
+              <StarDisplay rating={averageRating} />
+              <span className="rating-value">{averageRating.toFixed(1)}</span>
+              <span className="rating-count">({feedbacks.length} avaliações)</span>
+            </div>
+          )}
+          {/* --- FIM DA AVALIAÇÃO --- */}
+
           <p className="price">R$ {product.price.toFixed(2)}</p>
           <p className="description">{product.description}</p>
           <p className="stock">Estoque: {product.stock > 0 ? `${product.stock} unidades` : 'Esgotado'}</p>
@@ -136,7 +150,7 @@ function ProductPage() {
             <p className="store-name">Vendido por: {product.storeName}</p>
           </Link>
           
-          <hr style={{margin: '2rem 0'}} />
+          <hr style={{margin: '1.5rem 0'}} /> {/* Diminuí a margem */}
 
           {/* Formulário de Ação */}
           <div className="order-form">
@@ -146,119 +160,129 @@ function ProductPage() {
                 id="quantity" type="number" value={quantity}
                 onChange={(e) => setQuantity(Math.max(1, Math.min(Number(e.target.value), product.stock)))}
                 min="1" max={product.stock} className="form-control"
-                style={{width: '100px'}} disabled={product.stock === 0}
+                style={{width: '80px'}} disabled={product.stock === 0}
               />
             </div>
+
+            {/* --- 5. RE-ADICIONADO SELETOR DE MÉTODO DE ENTREGA --- */}
+            {/* Aparece apenas se o usuário NÃO for produtor */}
+            {user?.type !== 'producer' && product.stock > 0 && (
+              <div className="form-group">
+                <label>Método de Entrega (para "Comprar Agora"):</label>
+                <div className="delivery-options">
+                  <label htmlFor="retirada">
+                    <input type="radio" id="retirada" name="deliveryMethod" value="Retirada" checked={deliveryMethod === 'Retirada'} onChange={(e) => setDeliveryMethod(e.target.value)} />
+                    Retirada no local
+                  </label>
+                  <label htmlFor="entrega">
+                    <input type="radio" id="entrega" name="deliveryMethod" value="Entrega" checked={deliveryMethod === 'Entrega'} onChange={(e) => setDeliveryMethod(e.target.value)} />
+                    Solicitar Entrega
+                  </label>
+                </div>
+              </div>
+            )}
+            {/* --- FIM DO SELETOR --- */}
           </div>
 
-          {/* --- 4. BOTÕES ATUALIZADOS --- */}
+          {/* --- 6. BOTÕES ATUALIZADOS (Estilo) --- */}
           {product.stock > 0 ? (
             <div className="product-page-buttons"> 
+              {/* Botão Comprar Agora continua primário */}
               <button onClick={handleBuyNow} className="btn btn-primary">
                 Comprar Agora
               </button>
+              {/* Botão Adicionar à Sacola agora usa btn-secondary */}
               <button onClick={handleAddToCart} className="btn btn-secondary">
                 Adicionar à Sacola
               </button>
             </div>
           ) : (
-            <p>Produto esgotado.</p>
+            <p className="stock-out-message">Produto esgotado.</p>
           )}
         </div>
       </div>
-      {/* Fim do product-page-layout */}
-
 
       {/* --- SEÇÃO: Avaliações (Permanece igual) --- */}
       <div className="card feedback-section">
-        <h3>Avaliações ({feedbacks.length})</h3>
-        {feedbacks.length === 0 ? (
-          <p>Este produto ainda não possui avaliações.</p>
-        ) : (
-          <div className="feedback-list">
-            {feedbacks.map((fb) => (
-              <div key={fb._id} className="feedback-item">
-                <div className="feedback-header">
-                  <strong>{fb.consumerName}</strong>
-                  <span style={{ marginLeft: '10px' }}> - {new Date(fb.createdAt).toLocaleDateString('pt-BR')}</span>
+          {/* ... (código existente da seção de feedbacks) ... */}
+          <h3>Avaliações ({feedbacks.length})</h3>
+            {feedbacks.length === 0 ? (
+            <p>Este produto ainda não possui avaliações.</p>
+            ) : (
+            <div className="feedback-list">
+                {feedbacks.map((fb) => (
+                <div key={fb._id} className="feedback-item">
+                    <div className="feedback-header">
+                    <strong>{fb.consumerName}</strong>
+                    <span style={{ marginLeft: '10px' }}> - {new Date(fb.createdAt).toLocaleDateString('pt-BR')}</span>
+                    </div>
+                    <StarDisplay rating={fb.rating} />
+                    <p className="feedback-comment">{fb.comment}</p>
                 </div>
-                <StarDisplay rating={fb.rating} />
-                <p className="feedback-comment">{fb.comment}</p>
-              </div>
-            ))}
-          </div>
-        )}
+                ))}
+            </div>
+            )}
       </div>
     </div>
   );
 }
 
-// Estilos para a página (antigos + novos)
+// Estilos para a página (antigos + novos + ajustados)
 const pageStyles = `
-/* Layout novo (Mercado Livre) */
-.product-page-layout {
+/* Layout (Mercado Livre - sem mudanças) */
+.product-page-layout { display: flex; gap: 2rem; align-items: flex-start; }
+.product-visuals { flex: 1.5; padding: 0; overflow: hidden; }
+.product-visuals img { width: 100%; display: block; }
+.product-info-actions { flex: 1; display: flex; flex-direction: column; }
+.product-info-actions h2 { margin-bottom: 0.5rem; } /* Ajuste margem nome */
+.product-info-actions .price { font-size: 2rem; font-weight: 600; color: var(--text-color); margin: 0.5rem 0; }
+.product-info-actions .description { font-size: 0.95rem; margin-top: 1rem; color: #444; } /* Descrição um pouco menor e mais escura */
+.product-info-actions .stock { font-size: 0.9rem; color: #555; }
+.store-name-link { text-decoration: none; }
+.store-name { color: var(--primary-color); font-weight: 600; margin-top: 0.5rem; }
+.store-name:hover { text-decoration: underline; }
+
+/* --- 7. NOVOS ESTILOS PARA AVALIAÇÃO --- */
+.product-rating-summary {
   display: flex;
-  flex-direction: row;
-  gap: 2rem;
-  align-items: flex-start;
-}
-.product-visuals {
-  flex: 1.5;
-  padding: 0;
-  overflow: hidden;
-}
-.product-visuals img {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-.product-info-actions {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-.product-info-actions .price {
-  font-size: 2rem;
-  font-weight: 600;
-  color: var(--text-color);
-  margin: 0.5rem 0;
-}
-.product-info-actions .description {
-  font-size: 1rem;
-  margin-top: 1rem;
-}
-.product-info-actions .stock {
+  align-items: center;
+  gap: 8px; /* Espaçamento entre estrelas, nota e contagem */
+  margin-bottom: 0.8rem;
   font-size: 0.9rem;
   color: #555;
 }
-.store-name-link {
-  text-decoration: none;
+.rating-value {
+  font-weight: bold;
+  color: #333;
 }
-.store-name {
-  color: var(--primary-color);
-  font-weight: 600;
+.rating-count {
+  color: #777;
+}
+/* --- FIM ESTILOS AVALIAÇÃO --- */
+
+/* --- 8. NOVOS ESTILOS PARA OPÇÕES DE ENTREGA --- */
+.delivery-options {
+  display: flex;
+  flex-direction: column; /* Opções uma abaixo da outra */
+  gap: 0.5rem; /* Espaçamento entre as opções */
   margin-top: 0.5rem;
 }
-.store-name:hover {
-  text-decoration: underline;
-}
-
-/* Responsivo para celular */
-@media (max-width: 768px) {
-  .product-page-layout {
-    flex-direction: column;
-  }
-}
-
-/* --- 5. NOVOS ESTILOS PARA OS BOTÕES --- */
-.product-page-buttons {
+.delivery-options label {
   display: flex;
-  flex-direction: column; /* Botões empilhados */
-  gap: 10px;
-  margin-top: 1rem;
-  width: 100%;
+  align-items: center;
+  cursor: pointer;
+  font-size: 0.9rem;
 }
+.delivery-options input[type="radio"] {
+  margin-right: 8px;
+}
+/* --- FIM ESTILOS ENTREGA --- */
 
+/* Responsivo (sem mudanças) */
+@media (max-width: 768px) { .product-page-layout { flex-direction: column; } }
+
+/* Estilos para os botões (sem mudanças lógicas, apenas visuais) */
+.product-page-buttons { display: flex; flex-direction: column; gap: 10px; margin-top: 1.5rem; width: 100%; }
 .product-page-buttons .btn-primary,
 .product-page-buttons .btn-secondary {
   width: 100%;
@@ -268,26 +292,29 @@ const pageStyles = `
   box-sizing: border-box; 
   text-align: center;
   text-decoration: none;
+  border-radius: 6px; /* Bordas um pouco mais arredondadas */
+  transition: background-color 0.2s ease, border-color 0.2s ease; /* Transição suave */
 }
-/* Assumindo que .btn-secondary (do Header) 
-  tenha fundo branco e borda verde. 
-  Se não tiver, adicione este CSS:
-*/
-/*
+
+/* 9. ESTILO ATUALIZADO PARA btn-secondary (Estilo "Outline") */
 .btn-secondary {
-  background-color: #fff;
-  color: var(--primary-color);
-  border: 2px solid var(--primary-color);
-  border-radius: 5px;
+  background-color: #fff; /* Fundo branco */
+  color: var(--primary-color); /* Texto na cor primária */
+  border: 2px solid var(--primary-color); /* Borda na cor primária */
 }
 .btn-secondary:hover {
-  background-color: var(--primary-color-light, #f0eada);
+  background-color: var(--primary-color-light, #f0eada); /* Fundo levemente colorido no hover */
+  border-color: var(--primary-color); /* Mantém a cor da borda */
 }
-*/
-/* --- FIM DOS NOVOS ESTILOS --- */
+/* --- FIM ESTILO BOTÃO --- */
 
+.stock-out-message {
+  margin-top: 1.5rem;
+  font-weight: bold;
+  color: #dc3545; /* Vermelho */
+}
 
-/* Estilos de Feedback (Antigos) */
+/* Estilos de Feedback (sem mudanças) */
 .feedback-section { margin-top: 2rem; }
 .feedback-list { display: flex; flex-direction: column; gap: 1.5rem; margin-top: 1.5rem; }
 .feedback-item { padding-bottom: 1.5rem; border-bottom: 1px solid var(--border-color); }

@@ -1,0 +1,29 @@
+# Ignora node_modules em qualquer subpasta
+**/node_modules
+
+# Ignora arquivos .env em qualquer subpasta (MAIS IMPORTANTE)
+**/.env
+
+# Ignora logs comuns
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Ignora pastas de build/distribuição
+/frontend/dist
+/backend/dist
+/backend/build
+
+# Arquivos de Sistema Operacional
+.DS_Store
+Thumbs.db
+
+# Arquivos de IDEs/Editores (Opcional)
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
