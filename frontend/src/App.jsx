@@ -14,9 +14,10 @@ import MyOrders from './pages/MyOrders';
 import OrderDetailPage from './pages/OrderDetailPage';
 import ProducerProfilePage from './pages/ProducerProfilePage';
 import ConsumerPanel from './pages/ConsumerPanel';
-import CartPage from './pages/CartPage'; // 1. IMPORTAMOS A PÁGINA DA SACOLA
+import CartPage from './pages/CartPage';
+import CheckoutPage from './pages/CheckoutPage'; // 1. IMPORTAMOS A PÁGINA DE CHECKOUT
 
-import './styles/App.css';
+import './styles/App.css'; // Seu CSS global
 
 function App() {
   return (
@@ -38,7 +39,8 @@ function App() {
                 <Route element={<ProtectedRoute allowedRoles={['consumer']} />}>
                   <Route path="/meu-painel" element={<ConsumerPanel />} />
                   <Route path="/meus-pedidos" element={<MyOrders />} />
-                  <Route path="/sacola" element={<CartPage />} /> {/* 2. NOVA ROTA PARA A SACOLA */}
+                  <Route path="/sacola" element={<CartPage />} />
+                  <Route path="/checkout" element={<CheckoutPage />} /> {/* 2. ROTA DE CHECKOUT ADICIONADA */}
                 </Route>
 
                 {/* --- ROTAS PROTEGIDAS PARA PRODUTORES --- */}
@@ -48,11 +50,17 @@ function App() {
 
                 {/* --- ROTAS PROTEGIDAS COMPARTILHADAS (Produtor e Consumidor) --- */}
                 <Route element={<ProtectedRoute />}>
-                  <Route path="/pedidos/:orderId" element={<OrderDetailPage />} /> 
+                  {/* Rota de detalhe do pedido usada por ambos */}
+                  <Route path="/pedidos/:orderId" element={<OrderDetailPage />} />
                 </Route>
-                
+
+                {/* Opcional: Rota para página não encontrada */}
+                {/* <Route path="*" element={<NotFoundPage />} /> */}
+
               </Routes>
             </main>
+            {/* Opcional: Adicionar um Footer aqui */}
+            {/* <Footer /> */}
           </Router>
         </CartProvider>
       </SearchProvider>

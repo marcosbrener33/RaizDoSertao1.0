@@ -217,14 +217,14 @@ function CartPage() {
             <span>R$ {overallTotal.toFixed(2)}</span>
           </div>
           <div className="checkout-button-container">
-            <button
-              onClick={handleCheckoutAll}
-              className="btn btn-primary btn-checkout-all"
-              disabled={loadingCheckout}
-            >
-              {loadingCheckout ? 'Finalizando...' : 'Finalizar Pedido'}
-            </button>
-          </div>
+          <button
+          onClick={() => navigate('/checkout')} // <-- onClick CORRIGIDO
+          className="btn btn-primary btn-checkout-all"
+          // disabled={loadingCheckout} // Pode remover o disabled se remover a função handleCheckoutAll
+          >
+         Finalizar Pedido {/* O texto que você renomeou */}
+         </button>
+         </div>
           <div className="cart-actions-bottom">
              <button onClick={() => navigate('/')} className="btn-link">Continuar comprando</button>
              <button onClick={clearCart} className="btn-link clear-cart-link" disabled={loadingCheckout}>
