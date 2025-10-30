@@ -7,5 +7,6 @@ router.post('/login', userController.loginUser);
 router.get('/producer/:producerId', userController.getPublicProducerInfo);
 router.put('/:userId/avatar', userController.updateAvatarUrl);
 router.put('/:userId/password', userController.updatePassword);
+router.put('/:id', userController.updateUserProfile);
 
 module.exports = router;

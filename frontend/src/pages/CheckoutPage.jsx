@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'; // Added useEffect
+import React, { useState, useEffect } from 'react';
 import { useCart } from '../contexts/CartContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
@@ -7,29 +7,50 @@ import axios from 'axios';
 const ORDERS_API_URL = 'http://localhost:5000/api/orders';
 
 function CheckoutPage() {
-  // Ensure calculateOverallTotal IS being destructured
+  // --- Toda a lógica (useState, useEffect, functions) ---
   const { cart, clearCart, getTotalItemsCount, calculateOverallTotal } = useCart(); 
   const { user } = useAuth();
   const navigate = useNavigate();
   const [loadingCheckout, setLoadingCheckout] = useState(false);
   const [errorCheckout, setErrorCheckout] = useState('');
 
-  // --- CORRECTED: Redirect logic moved inside useEffect ---
+  const [deliveryMethods, setDeliveryMethods] = useState(new Map());
+
   useEffect(() => {
-    // Check if user exists and cart is not empty AFTER initial render
+    setDeliveryMethods((prevMethods) => {
+      const newMethods = new Map(prevMethods);
+      for (const storeId of cart.keys()) {
+        if (!newMethods.has(storeId)) {
+          newMethods.set(storeId, 'Retirada'); // Padrão
+        }
+      }
+      for (const storeId of newMethods.keys()){
+        if (!cart.has(storeId)){
+            newMethods.delete(storeId);
+        }
+      }
+      return newMethods;
+    });
+  }, [cart]); 
+
+  const handleDeliveryMethodChange = (storeId, method) => {
+    setDeliveryMethods((prevMethods) => {
+      const newMethods = new Map(prevMethods);
+      newMethods.set(storeId, method);
+      return newMethods;
+    });
+  };
+
+  useEffect(() => {
     if (!user || cart.size === 0) {
       console.log("CheckoutPage Effect: Carrinho vazio ou usuário não logado. Redirecionando...");
-      navigate('/'); // Redirect to home
+      navigate('/'); 
     }
-    // Dependencies: run effect if user, cart size, or navigate function changes
   }, [user, cart.size, navigate]); 
-  // --- END CORRECTION ---
 
-  // Convert cart to array only IF redirection isn't happening
   const cartByStores = (user && cart.size > 0) ? Array.from(cart.entries()) : [];
 
-  // --- LÓGICA DE FINALIZAÇÃO (No changes needed here) ---
-  const handleConfirmAndCheckout = async () => { /* ... (Existing checkout logic) ... */ 
+  const handleConfirmAndCheckout = async () => { 
     setErrorCheckout(''); 
     setLoadingCheckout(true);
     try {
@@ -37,13 +58,16 @@ function CheckoutPage() {
         const itemsFromCart = Array.from(storeData.products.values());
         const itemsForOrder = itemsFromCart.map(item => ({ productId: item.product._id, quantity: item.quantity }));
         const producerId = itemsFromCart[0]?.product?.producerId;
-        const deliveryMethod = 'Retirada'; // Temporary
+        
+        const deliveryMethod = deliveryMethods.get(storeId) || 'Retirada'; 
+        
         if (!producerId) return Promise.reject(new Error(`ID produtor não encontrado para ${storeData.storeName}.`));
         const orderData = { consumerId: user.id, producerId: producerId, deliveryMethod: deliveryMethod, items: itemsForOrder };
         return axios.post(ORDERS_API_URL, orderData);
       });
       await Promise.all(checkoutPromises);
       clearCart();
+      setDeliveryMethods(new Map()); 
       setLoadingCheckout(false);
       alert("Pedidos realizados com sucesso! Redirecionando...");
       navigate('/meus-pedidos');
@@ -54,22 +78,16 @@ function CheckoutPage() {
     }
   };
 
-  // --- SAFER CALCULATION: Calculate totals only if cart is valid ---
-  // Also check if the functions exist before calling them
   const overallTotal = (user && cart.size > 0 && typeof calculateOverallTotal === 'function') ? calculateOverallTotal() : 0;
   const totalItemsCount = (user && cart.size > 0 && typeof getTotalItemsCount === 'function') ? getTotalItemsCount() : 0;
-  // --- END SAFER CALCULATION ---
 
-
-  // --- Conditional Rendering: Don't render if redirecting ---
-  // If the useEffect hasn't run yet or decided to redirect, render nothing
   if (!user || cart.size === 0) {
       return null; 
   }
-  // --- End Conditional Rendering ---
+  // --- Fim da lógica ---
 
 
-  // --- Render the actual page content ---
+  // --- Início da Renderização (com a mudança de ordem) ---
   return (
     <div className="checkout-page-container main-content">
       <h2>Finalizar Compra</h2>
@@ -92,7 +110,8 @@ function CheckoutPage() {
           {cartByStores.map(([storeId, storeData]) => (
             <div key={storeId} className="card checkout-section checkout-store-summary">
               <h4>Pedido para: {storeData.storeName}</h4>
-              <p className="delivery-method-summary">Método de Entrega: <strong>Retirada</strong></p>
+              
+              {/* --- MUDANÇA: Lista de itens agora vem PRIMEIRO --- */}
               <ul className="checkout-item-list">
                 {Array.from(storeData.products.values()).map(item => (
                   <li key={item.product._id} className="checkout-item">
@@ -105,6 +124,39 @@ function CheckoutPage() {
                   </li>
                 ))}
               </ul>
+              {/* --- FIM DA LISTA DE ITENS --- */}
+
+              
+              {/* --- MUDANÇA: Seletor de entrega agora vem DEPOIS --- */}
+              <div className="checkout-store-delivery-method">
+                <label className="delivery-method-label">Método de Entrega:</label>
+                <div className="delivery-options-checkout">
+                  <label htmlFor={`retirada-${storeId}`}>
+                    <input
+                      type="radio"
+                      id={`retirada-${storeId}`}
+                      name={`deliveryMethod-${storeId}`}
+                      value="Retirada"
+                      checked={deliveryMethods.get(storeId) === 'Retirada'}
+                      onChange={() => handleDeliveryMethodChange(storeId, 'Retirada')}
+                    />
+                    Retirada no local
+                  </label>
+                  <label htmlFor={`entrega-${storeId}`}>
+                    <input
+                      type="radio"
+                      id={`entrega-${storeId}`}
+                      name={`deliveryMethod-${storeId}`}
+                      value="Entrega"
+                      checked={deliveryMethods.get(storeId) === 'Entrega'}
+                      onChange={() => handleDeliveryMethodChange(storeId, 'Entrega')}
+                    />
+                    Solicitar Entrega
+                  </label>
+                </div>
+              </div>
+              {/* --- FIM DO SELETOR DE ENTREGA --- */}
+
             </div>
           ))}
         </div>
@@ -130,7 +182,7 @@ function CheckoutPage() {
             >
               {loadingCheckout ? 'Processando...' : 'Confirmar e Finalizar Pedido'}
             </button>
-             <Link to="/sacola" className="btn-link back-to-cart-link">← Voltar para a Sacola</Link>
+              <Link to="/sacola" className="btn-link back-to-cart-link">← Voltar para a Sacola</Link>
           </div>
         </aside>
       </div>
@@ -138,7 +190,7 @@ function CheckoutPage() {
   );
 }
 
-// --- ESTILOS PARA CHECKOUT (Adicionar ao CSS global) ---
+// --- ESTILOS PARA CHECKOUT (Com ajuste no espaçamento) ---
 const checkoutPageStyles = `
 .checkout-page-container h2 {
     margin-bottom: 2rem;
@@ -189,12 +241,6 @@ const checkoutPageStyles = `
     color: var(--text-color);
 }
 
-.delivery-method-summary {
-    font-size: 0.9rem;
-    color: #555;
-    margin-bottom: 1rem;
-}
-
 .checkout-item-list {
     list-style: none;
     padding: 0;
@@ -234,12 +280,40 @@ const checkoutPageStyles = `
     flex-shrink: 0;
 }
 
-/* Estilos do Resumo Financeiro (semelhantes aos da sacola) */
+/* Estilos do Resumo Financeiro */
 .checkout-summary-card { padding: 1.5rem; }
-.checkout-summary-card h3 { /* ... (igual ao h3 da sacola) ... */ }
-.summary-row { /* ... (igual ao da sacola) ... */ }
-.summary-divider { /* ... (igual ao da sacola) ... */ }
-.summary-row.total { /* ... (igual ao da sacola) ... */ }
+.checkout-summary-card h3 { 
+    margin-top: 0; 
+    margin-bottom: 1.5rem; 
+    padding-bottom: 1rem; 
+    border-bottom: 1px solid var(--border-color-light, #eee); 
+    font-size: 1.2rem; 
+    font-weight: 600; 
+}
+.summary-row { 
+    display: flex; 
+    justify-content: space-between; 
+    margin-bottom: 1rem; 
+    font-size: 0.95rem; 
+    color: #555; 
+}
+.summary-row span:last-child { 
+    font-weight: 500; 
+    color: #333;
+}
+.summary-divider { 
+    border: none; 
+    border-top: 1px solid var(--border-color-light, #eee); 
+    margin: 1.5rem 0; 
+}
+.summary-row.total { 
+    font-weight: 600; 
+    font-size: 1.2rem; 
+    color: #000; 
+}
+.summary-row.total span:last-child { 
+    font-weight: 600; 
+}
 
 .btn-checkout-confirm {
     width: 100%;
@@ -261,10 +335,77 @@ const checkoutPageStyles = `
     font-size: 0.9rem;
 }
 
+/* --- ESTILOS PARA O SELETOR DE ENTREGA NO CHECKOUT --- */
+.checkout-store-delivery-method {
+    margin-top: 1.5rem; /* Adiciona espaço ACIMA (depois da lista) */
+    margin-bottom: 0;   /* Remove espaço abaixo */
+    padding-top: 1rem;
+    border-top: 1px dashed var(--border-color-light, #eee);
+}
+.delivery-method-label {
+    font-weight: 600;
+    font-size: 0.95rem;
+    margin-bottom: 0.8rem;
+    display: block;
+    color: #333;
+}
+.delivery-options-checkout {
+    display: flex;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+}
+.delivery-options-checkout label {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-size: 0.9rem;
+    color: #555;
+    margin-bottom: 0;
+}
+.delivery-options-checkout input[type="radio"] {
+    margin-right: 6px;
+    cursor: pointer;
+    appearance: none;
+    background-color: #fff;
+    border: 1px solid #ccc;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    position: relative;
+    top: -1px;
+}
+.delivery-options-checkout input[type="radio"]:checked {
+    border-color: var(--primary-color, #8B4513);
+}
+.delivery-options-checkout input[type="radio"]:checked::after {
+    content: '';
+    display: block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--primary-color, #8B4513);
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+/* --- FIM DOS ESTILOS ADICIONADOS --- */
+
+
 /* Responsividade */
 @media (max-width: 992px) {
     .checkout-layout { flex-direction: column; }
     .checkout-summary-column { position: static; top: auto; width: 100%; margin-top: 0; /* Remove margem extra */ }
+}
+@media (max-width: 576px) {
+    .delivery-options-checkout { 
+        flex-direction: column; 
+        gap: 0.8rem; 
+        align-items: flex-start; 
+    }
+    .delivery-method-label { 
+        margin-bottom: 0.5rem; 
+    }
 }
 `;
 // Injeta os estilos
@@ -275,10 +416,8 @@ if (!checkoutPageStyleSheet) {
     checkoutPageStyleSheet.innerText = checkoutPageStyles;
     document.head.appendChild(checkoutPageStyleSheet);
 } else {
-    // Adiciona estilos se a folha já existir (cuidado com duplicatas sem mover para CSS)
-    if (!checkoutPageStyleSheet.innerText.includes('.checkout-page-container')) {
-         checkoutPageStyleSheet.innerText += checkoutPageStyles;
-    }
+    // Atualiza os estilos
+    checkoutPageStyleSheet.innerText = checkoutPageStyles;
 }
 
 export default CheckoutPage;

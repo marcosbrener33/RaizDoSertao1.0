@@ -4,6 +4,7 @@ import axios from 'axios';
 import Modal from '../components/Modal';
 import { Link } from 'react-router-dom';
 import { FiArchive, FiEdit, FiEdit3 } from 'react-icons/fi';
+import InputMask from 'react-input-mask'; // Importa a máscara
 
 // API URLs que vamos usar
 const ORDERS_API_URL = 'http://localhost:5000/api/orders';
@@ -30,8 +31,7 @@ function ConsumerPanel() {
       const fetchMyOrders = async () => {
         try {
           setOrdersLoading(true);
-          // CORRIGIDO: A rota correta no backend é '/my-orders/'
-          const response = await axios.get(`${ORDERS_API_URL}/my-orders/${user.id}`); // <-- LINHA CORRIGIDA
+          const response = await axios.get(`${ORDERS_API_URL}/my-orders/${user.id}`);
           setMyOrders(response.data);
         } catch (error) {
           console.error("Erro ao buscar meus pedidos:", error);
@@ -43,7 +43,7 @@ function ConsumerPanel() {
     }
   }, [user]);
 
-  // --- LÓGICA DE EDIÇÃO DE PERFIL (Idêntica ao ProducerPanel) ---
+  // --- LÓGICA DE EDIÇÃO DE PERFIL ---
   const openEditModal = (fieldName, label) => {
     setEditField({ name: fieldName, label: label, value: user[fieldName] || '' });
     setIsEditModalOpen(true);
@@ -51,17 +51,47 @@ function ConsumerPanel() {
   
   const handleSaveProfileChange = async (event) => {
     event.preventDefault();
-    const newValue = editField.value;
-    if (!newValue.trim()) {
-      alert(`${editField.label} não pode ser vazio.`);
+    
+    const fieldName = editField.name; 
+    const newValue = editField.value; 
+    
+    // 1. Validação de campos obrigatórios (apenas nome)
+    if (fieldName === 'name' && !newValue.trim()) {
+      alert(`Nome não pode ser vazio.`);
       return;
     }
     
-    // Simulação (você precisará da rota no backend)
-    alert(`${editField.label} atualizado com sucesso! (Simulação de API)`);
-    const updatedUser = { ...user, [editField.name]: newValue };
-    updateUserContext(updatedUser); 
-    setIsEditModalOpen(false);
+    // 2. Validação específica do Telefone
+    if (fieldName === 'phone') {
+      const cleanedPhone = newValue.replace(/\D/g, ''); // Remove máscara e espaços
+      // Permite salvar em branco (length 0) ou completo (length 11)
+      if (cleanedPhone.length > 0 && cleanedPhone.length < 11) {
+        alert("Telefone inválido. Preencha o formato (DD) 9NNNN-NNNN ou deixe em branco.");
+        return;
+      }
+    }
+
+    // Evita chamada de API se o valor não mudou
+    if (user[fieldName] === newValue) {
+      setIsEditModalOpen(false);
+      return;
+    }
+
+    try {
+      const updateData = {
+        [fieldName]: newValue.trim()
+      };
+      
+      const response = await axios.put(`${USERS_API_URL}/${user.id}`, updateData);
+      updateUserContext(response.data.user); 
+      
+      alert(response.data.message || "Perfil atualizado com sucesso!");
+      setIsEditModalOpen(false);
+
+    } catch (err) {
+      console.error("Erro ao salvar perfil:", err.response || err);
+      alert(err.response?.data?.message || "Erro desconhecido ao salvar.");
+    }
   };
   
   const handleChangePassword = async (event) => {
@@ -86,7 +116,7 @@ function ConsumerPanel() {
   
   const handleSaveAvatarUrl = async () => {
     if (!avatarUrlInput.trim() && user.avatarUrl) {
-        if(!window.confirm("Deixar a URL vazia removerá sua foto de perfil e voltará para o avatar padrão. Deseja continuar?")){ return; }
+      if(!window.confirm("Deixar a URL vazia removerá sua foto de perfil e voltará para o avatar padrão. Deseja continuar?")){ return; }
     }
     try {
       const response = await axios.put(`${USERS_API_URL}/${user.id}/avatar`, { avatarUrl: avatarUrlInput.trim() });
@@ -138,7 +168,6 @@ function ConsumerPanel() {
             <p><strong>Cidade:</strong> <span>{user.city || 'Não informada'}</span></p>
           </div>
           
-          {/* REMOVIDO: Link de Perfil Público */}
         </aside>
 
         {/* --- COLUNA DIREITA: CONTEÚDO PRINCIPAL (Ações) --- */}
@@ -154,15 +183,12 @@ function ConsumerPanel() {
                   <ul className="dashboard-orders-list">
                     {myOrders.slice(0, 3).map(order => (
                       <li key={order._id}>
-                        {/* ATUALIZADO: Link para /pedidos/id */}
                         <Link to={`/pedidos/${order._id}`}> 
-                          {/* ATUALIZADO: Mostra o nome do Vendedor */}
                           • Pedido de <strong>{order.productDetails?.name || 'Produto'}</strong> com <strong>{order.producerId?.name || 'Vendedor'}</strong> ({order.status})
                         </Link>
                       </li>
                     ))}
                     {myOrders.length > 3 && ( 
-                      // ATUALIZADO: Link para a página de lista de pedidos
                       <li><Link to="/meus-pedidos">• Ver todos os pedidos...</Link></li> 
                     )}
                   </ul>
@@ -170,14 +196,12 @@ function ConsumerPanel() {
               }
             </div>
 
-            {/* REMOVIDO: Menu Meus Produtos */}
-
-            {/* --- MENU EDITAR PERFIL (Mantido) --- */}
+            {/* --- MENU EDITAR PERFIL (COM E-MAIL REMOVIDO) --- */}
             <div className="action-menu card profile-edit-menu">
               <h3><FiEdit className="action-icon"/> Editar Perfil</h3>
               <ul>
                 <li><a href="#" onClick={(e) => { e.preventDefault(); openEditModal('name', 'Nome'); }}>• Editar nome</a></li>
-                <li><a href="#" onClick={(e) => { e.preventDefault(); openEditModal('email', 'E-mail'); }}>• Editar e-mail (Simulação)</a></li>
+                {/* <li><a href="#">• Editar e-mail</a></li> <-- REMOVIDO */}
                 <li><a href="#" onClick={(e) => { e.preventDefault(); openEditModal('phone', 'Telefone'); }}>• Editar telefone</a></li>
                 <li><a href="#" onClick={(e) => { e.preventDefault(); openEditModal('address', 'Endereço'); }}>• Editar endereço</a></li>
                 <li><a href="#" onClick={(e) => { e.preventDefault(); openEditModal('city', 'Cidade'); }}>• Editar cidade</a></li>
@@ -188,24 +212,39 @@ function ConsumerPanel() {
         </main>
 
         {/* Modais */}
-        {/* REMOVIDO: Modal de Produto */}
-
         {/* Modal para Edição de Perfil Genérica */}
         <Modal isOpen={isEditModalOpen} onClose={() => setIsEditModalOpen(false)}>
           <h3>Editar {editField.label}</h3>
           <form onSubmit={handleSaveProfileChange}>
             <label htmlFor={editField.name}>{editField.label}</label>
-            <input
+
+            {/* --- INPUT CONDICIONAL PARA MÁSCARA --- */}
+            {editField.name === 'phone' ? (
+              <InputMask
+                mask="(99) 99999-9999"
+                maskChar={null}
                 id={editField.name}
                 name={editField.name}
                 className="form-control"
                 value={editField.value}
                 onChange={(e) => setEditField({ ...editField, value: e.target.value })}
-                required
-            />
+              />
+            ) : (
+              <input
+                id={editField.name}
+                name={editField.name}
+                type={'text'}
+                className="form-control"
+                value={editField.value}
+                onChange={(e) => setEditField({ ...editField, value: e.target.value })}
+                required={editField.name === 'name'} // Apenas nome é obrigatório
+              />
+            )}
+            {/* --- FIM DO INPUT CONDICIONAL --- */}
+
             <div className="form-actions" style={{ justifyContent: 'flex-end' }}>
-                <button type="button" onClick={() => setIsEditModalOpen(false)} className="btn btn-secondary" style={{marginRight: '1rem'}}>Cancelar</button>
-                <button type="submit" className="btn btn-primary">Salvar</button>
+              <button type="button" onClick={() => setIsEditModalOpen(false)} className="btn btn-secondary" style={{marginRight: '1rem'}}>Cancelar</button>
+              <button type="submit" className="btn btn-primary">Salvar</button>
             </div>
           </form>
         </Modal>
@@ -229,6 +268,7 @@ function ConsumerPanel() {
   );
 }
 
+/* eslint-disable */ // <-- COMENTÁRIO PARA DESLIGAR ADVERTÊNCIAS (MANTIDO)
 // Estilos do dashboard (injetados no head)
 const dashboardStyles = `
 .dashboard-orders-list { list-style: none; padding: 0; margin-top: 1rem; }
@@ -240,10 +280,11 @@ const dashboardStyles = `
 `;
 let dashStyleSheet = document.getElementById("consumerDashStyle"); // ID ÚNICO
 if (!dashStyleSheet) {
-    dashStyleSheet = document.createElement("style");
-    dashStyleSheet.id = "consumerDashStyle";
-    dashStyleSheet.innerText = dashboardStyles;
-    document.head.appendChild(dashStyleSheet);
+  dashStyleSheet = document.createElement("style");
+  dashStyleSheet.id = "consumerDashStyle";
+  dashStyleSheet.innerText = dashboardStyles;
+  document.head.appendChild(dashStyleSheet);
 }
+/* eslint-enable */ // <-- COMENTÁRIO PARA RELIGAR ADVERTÊNCIAS
 
 export default ConsumerPanel;
